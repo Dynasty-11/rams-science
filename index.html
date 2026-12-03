@@ -31,6 +31,12 @@ button:disabled{opacity:.45}
 .q{font-size:21px;line-height:1.5;margin:18px 0}
 .answer{padding:14px;border-radius:12px;background:#edf8f1;margin-top:13px;line-height:1.5;display:none}
 .answer.wrong{background:#fff1f0}
+.typed-wrap{margin-top:16px}
+.typed-wrap label{display:block;margin-bottom:7px}
+.typed-input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:18px;background:#fff;color:var(--text)}
+.typed-feedback{font-size:14px;line-height:1.45;margin-top:8px;min-height:20px}
+.manual-label{font-size:13px;color:var(--muted);margin:14px 0 7px}
+.answer.wrong{background:#fff1f0}
 progress{width:100%;height:10px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .tag{background:#eef2ff;color:#3349a8;padding:5px 9px;border-radius:999px;font-size:12px}
@@ -70,9 +76,17 @@ progress{width:100%;height:10px}
     <div class="tags"><span class="tag" id="meta"></span><span class="tag" id="subjectTag"></span></div>
     <progress id="prog" value="0" max="1"></progress>
     <div class="q" id="question"></div>
+    <div class="typed-wrap">
+      <label for="typedAnswer">Type your answer</label>
+      <input class="typed-input" id="typedAnswer" type="text" autocomplete="off"
+        autocapitalize="off" spellcheck="false" placeholder="Enter your answer here">
+      <button id="submitAnswerBtn" type="button" style="margin-top:9px">Submit Answer</button>
+      <div class="typed-feedback" id="typedFeedback" aria-live="polite"></div>
+    </div>
+    <div class="manual-label">Or score yourself if your wording is equivalent:</div>
     <div class="actions">
-      <button id="correctBtn" class="good" type="button">Correct</button>
-      <button id="incorrectBtn" class="bad" type="button">Incorrect</button>
+      <button id="correctBtn" class="good" type="button">I got it right</button>
+      <button id="incorrectBtn" class="bad" type="button">I missed it</button>
     </div>
     <button id="revealBtn" class="secondary" type="button" style="margin-top:9px">Reveal Answer</button>
     <div class="answer" id="answer"></div>
@@ -186,6 +200,11 @@ function render() {
   $("prog").value = position + 1;
   $("prog").max = session.length;
   $("question").textContent = q.tossup_question;
+  $("typedAnswer").value = "";
+  $("typedAnswer").disabled = false;
+  $("submitAnswerBtn").disabled = false;
+  $("typedFeedback").textContent = "";
+  $("typedFeedback").style.color = "var(--muted)";
   $("answer").style.display = "none";
   $("answer").className = "answer";
   $("answer").innerHTML = "<b>Answer:</b> " + escapeHTML(q.tossup_answer) +
@@ -206,6 +225,37 @@ function mark(correct) {
   saveHistory();
   $("answer").style.display = "block";
   $("answer").classList.toggle("wrong", !correct);
+  $("typedAnswer").disabled = true;
+  $("submitAnswerBtn").disabled = true;
+  $("typedFeedback").textContent = correct
+    ? "Correct! Your answer has been recorded."
+    : "Not an exact match. The correct answer is shown below. If your wording means the same thing, use “I got it right.”";
+  $("typedFeedback").style.color = correct ? "var(--green)" : "var(--red)";
+}
+
+function normalizeAnswer(value) {
+  return String(value || "")
+    .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/π/g, "pi")
+    .replace(/²/g, "2")
+    .replace(/°/g, " degrees ")
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+function submitTypedAnswer() {
+  if (locked) return;
+  const typed = $("typedAnswer").value.trim();
+  if (!typed) {
+    $("typedFeedback").textContent = "Type an answer first.";
+    $("typedFeedback").style.color = "var(--red)";
+    $("typedAnswer").focus();
+    return;
+  }
+  const expected = session[position].tossup_answer;
+  const correct = normalizeAnswer(typed) === normalizeAnswer(expected);
+  mark(correct);
 }
 
 function nextQuestion() {
@@ -229,6 +279,10 @@ function endPractice() {
 }
 
 $("startBtn").addEventListener("click", () => startPractice(false));
+$("submitAnswerBtn").addEventListener("click", submitTypedAnswer);
+$("typedAnswer").addEventListener("keydown", event => {
+  if (event.key === "Enter") submitTypedAnswer();
+});
 $("correctBtn").addEventListener("click", () => mark(true));
 $("incorrectBtn").addEventListener("click", () => mark(false));
 $("revealBtn").addEventListener("click", () => {
@@ -247,7 +301,7 @@ $("resetBtn").addEventListener("click", () => {
 
 /* Startup diagnostics: if JavaScript runs, this message changes immediately. */
 $("status").textContent =
-  "READY • " + BANK.length + " questions embedded • JavaScript is running • Internet not required.";
+  "READY • " + BANK.length + " questions embedded • Type answers to check them • Offline.";
 updateStats();
 </script>
 </body>
