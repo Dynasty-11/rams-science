@@ -68,7 +68,9 @@ progress{width:100%;height:10px}
       <div><label for="count">Questions</label><select id="count">
         <option value="10">10</option><option value="25">25</option><option value="50">50</option>
         <option value="80">80</option>
+        <option value="all">All available</option>
       </select></div>
+      <div><label for="mode">Practice mode</label><select id="mode"><option value="untimed">Untimed practice</option><option value="timed">Timed round (10 minutes)</option></select></div>
       <div><label>&nbsp;</label><button id="startBtn" type="button">Start Practice</button></div>
     </div>
   </section>
@@ -76,6 +78,7 @@ progress{width:100%;height:10px}
   <section class="card hidden" id="quiz">
     <div class="tags"><span class="tag" id="meta"></span><span class="tag" id="subjectTag"></span></div>
     <progress id="prog" value="0" max="1"></progress>
+    <div class="muted" id="timerDisplay" style="margin-top:8px"></div>
     <div class="q" id="question"></div>
     <div class="typed-wrap">
       <label for="typedAnswer">Type your answer</label>
@@ -120,6 +123,8 @@ const BANK = [{"id": "offline-1", "category": "BIOLOGY", "difficulty": "HS", "so
 let session = [];
 let position = 0;
 let locked = false;
+let timerHandle = null;
+let secondsLeft = 0;
 let history = Object.create(null);
 
 /* Storage is optional. The quiz never depends on it. */
@@ -184,13 +189,41 @@ function startPractice(useMissed=false) {
     return;
   }
 
-  const requested = Number($("count").value);
+  const countValue = $("count").value;
+  const requested = countValue === "all" ? pool.length : Number(countValue);
   const n = Math.min(requested, pool.length);
   session = pool.slice().sort(() => Math.random() - 0.5).slice(0, n);
   position = 0;
+  stopTimer();
+  if ($("mode").value === "timed") {
+    secondsLeft = 600;
+    updateTimerDisplay();
+    timerHandle = window.setInterval(() => {
+      secondsLeft--;
+      updateTimerDisplay();
+      if (secondsLeft <= 0) {
+        stopTimer();
+        alert("Time is up! Your answers so far have been saved.");
+        endPractice();
+      }
+    }, 1000);
+  } else {
+    $("timerDisplay").textContent = "Untimed practice";
+  }
   $("setup").classList.add("hidden");
   $("quiz").classList.remove("hidden");
   render();
+}
+
+function stopTimer() {
+  if (timerHandle !== null) window.clearInterval(timerHandle);
+  timerHandle = null;
+}
+
+function updateTimerDisplay() {
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+  $("timerDisplay").textContent = `Time remaining: ${mins}:${secs}`;
 }
 
 function render() {
@@ -270,11 +303,13 @@ function nextQuestion() {
   } else {
     $("quiz").classList.add("hidden");
     $("setup").classList.remove("hidden");
+    stopTimer();
     alert("Practice complete! Your score has been updated.");
   }
 }
 
 function endPractice() {
+  stopTimer();
   $("quiz").classList.add("hidden");
   $("setup").classList.remove("hidden");
 }
@@ -302,7 +337,7 @@ $("resetBtn").addEventListener("click", () => {
 
 /* Startup diagnostics: if JavaScript runs, this message changes immediately. */
 $("status").textContent =
-  "READY • " + BANK.length + " questions embedded • Type answers to check them • Offline.";
+  "READY • " + BANK.length + " practice questions embedded • Typed answers, scoring and review available offline.";
 updateStats();
 </script>
 </body>
